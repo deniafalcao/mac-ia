@@ -1,0 +1,1466 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MAC_IA - Assistente para Professores</title>
+    <!-- Permite ser embutido em iframes (necessário para Moodle) -->
+    <meta http-equiv="X-Frame-Options" content="ALLOWALL">
+    <script>
+        // Notifica o Moodle pai sobre a altura real do conteúdo
+        // para que o iframe se redimensione automaticamente
+        function notifyHeight() {
+            const h = document.documentElement.scrollHeight;
+            if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ moodleIframeHeight: h }, '*');
+            }
+        }
+        window.addEventListener('load', notifyHeight);
+        window.addEventListener('resize', notifyHeight);
+        // Observa mudanças no DOM (ex: novas mensagens no chat)
+        const _ro = new MutationObserver(notifyHeight);
+        document.addEventListener('DOMContentLoaded', () => {
+            _ro.observe(document.body, { childList: true, subtree: true });
+        });
+    </script>
+    <style>
+        :root {
+            --lavender: #e6e6fa;
+            --light-blue: #add8e6;
+            --mint-green: #98fb98;
+            --light-gray: #f5f5f5;
+            --dark-gray: #333;
+            --admin-bg: #1a1a2e;
+            --admin-panel: #16213e;
+            --admin-accent: #0f3460;
+            --admin-highlight: #e94560;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        html, body { height: 100%; }
+        /* Otimizado para iframe Moodle: sem margens externas, largura total */
+        body { background-color: var(--light-gray); color: var(--dark-gray); line-height: 1.6; padding: 10px; overflow-x: hidden; }
+        .container { max-width: 100%; margin: 0 auto; }
+
+        header {
+            text-align: center; padding: 20px 0;
+            background: linear-gradient(135deg, var(--lavender), var(--light-blue));
+            border-radius: 10px; margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h1 { color: var(--dark-gray); margin-bottom: 10px; }
+        .tagline { font-style: italic; color: #555; }
+
+        /* Context bar */
+        .context-bar {
+            background: #fff8e1; border-radius: 8px; padding: 8px 15px;
+            margin-bottom: 10px; font-size: 0.85rem; color: #795548;
+            border-left: 3px solid #ffc107; display: none;
+            transition: all 0.3s;
+        }
+        .context-bar.visible { display: block; }
+
+        /* Chat */
+        .chat-container {
+            background-color: white; border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1); overflow: hidden; margin-bottom: 20px;
+        }
+        .chat-header { background-color: var(--mint-green); padding: 15px; text-align: center; font-weight: bold; }
+        .chat-messages {
+            height: 420px; overflow-y: auto; padding: 20px;
+            display: flex; flex-direction: column;
+        }
+        .message {
+            max-width: 82%; padding: 12px 15px; margin-bottom: 10px;
+            border-radius: 18px; animation: fadeIn 0.3s ease-in;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .bot-message { background-color: var(--lavender); align-self: flex-start; border-bottom-left-radius: 5px; }
+        .user-message { background-color: var(--light-blue); align-self: flex-end; border-bottom-right-radius: 5px; }
+
+        /* Feedback buttons */
+        .feedback-row { display: flex; gap: 8px; margin-top: 8px; align-items: center; }
+        .feedback-btn {
+            background: none; border: 1px solid #ccc; border-radius: 12px;
+            padding: 2px 10px; font-size: 0.78rem; cursor: pointer;
+            color: #666; transition: all 0.2s;
+        }
+        .feedback-btn:hover { background: #f0f0f0; }
+        .feedback-btn.active-good { background: #c8f5c8; border-color: #4caf50; color: #2e7d32; }
+        .feedback-btn.active-bad  { background: #ffd6d6; border-color: #e57373; color: #c62828; }
+        .feedback-label { font-size: 0.75rem; color: #aaa; }
+
+        /* Input */
+        .chat-input { display: flex; padding: 15px; background-color: #f0f0f0; gap: 10px; }
+        .chat-input input {
+            flex: 1; padding: 12px; border: none; border-radius: 20px;
+            outline: none; font-size: 0.95rem;
+        }
+        .chat-input button {
+            background-color: var(--mint-green); border: none; border-radius: 20px;
+            padding: 12px 20px; cursor: pointer; font-weight: bold; transition: background-color 0.3s;
+        }
+        .chat-input button:hover { background-color: #85e085; }
+
+        /* Quick actions */
+        .quick-actions { padding: 0 15px 15px; background: #f9f9f9; }
+        .quick-label { font-size: 0.8rem; color: #888; margin-bottom: 6px; }
+        .quick-list { display: flex; flex-wrap: wrap; gap: 6px; }
+        .quick-btn {
+            padding: 5px 12px; background: rgba(173,216,230,0.25); border-radius: 14px;
+            cursor: pointer; font-size: 0.82rem; border: 1px solid #ddd; transition: background 0.2s;
+        }
+        .quick-btn:hover { background: var(--lavender); }
+
+        /* Categories */
+        .categories {
+            margin-top: 20px; padding: 20px; background-color: white;
+            border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .category-title { margin-bottom: 15px; padding-bottom: 10px; border-bottom: 2px solid var(--lavender); }
+        .category-list { display: flex; flex-wrap: wrap; gap: 10px; }
+        .category-item {
+            padding: 9px 14px; background-color: rgba(173,216,230,0.2);
+            border-radius: 20px; cursor: pointer; transition: background-color 0.2s; font-size: 0.88rem;
+        }
+        .category-item:hover { background-color: var(--lavender); }
+
+        /* Typing indicator */
+        .typing-indicator { display: flex; padding: 10px; align-self: flex-start; }
+        .typing-dot {
+            width: 8px; height: 8px; background-color: #999; border-radius: 50%;
+            margin: 0 3px; animation: typingAnimation 1.4s infinite ease-in-out;
+        }
+        .typing-dot:nth-child(1) { animation-delay: 0s; }
+        .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+        .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes typingAnimation { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-5px)} }
+
+        footer { text-align: center; padding: 20px; color: #888; font-size: 0.85rem; }
+        #admin-trigger { cursor: pointer; user-select: none; }
+        #admin-trigger:hover { color: #555; }
+
+        /* ===================== ADMIN PANEL ===================== */
+        #admin-overlay {
+            display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+            z-index: 9999; align-items: center; justify-content: center;
+        }
+        #admin-overlay.open { display: flex; }
+        #admin-modal {
+            background: var(--admin-panel); color: #eee; border-radius: 12px;
+            width: 92%; max-width: 860px; max-height: 88vh; overflow: hidden;
+            display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+        }
+        #admin-header {
+            background: var(--admin-accent); padding: 16px 20px;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        #admin-header h2 { color: #fff; font-size: 1.1rem; }
+        #admin-close {
+            background: var(--admin-highlight); border: none; color: white;
+            border-radius: 8px; padding: 6px 14px; cursor: pointer; font-weight: bold;
+        }
+        .admin-tabs { display: flex; background: var(--admin-bg); }
+        .admin-tab {
+            padding: 10px 20px; cursor: pointer; font-size: 0.88rem;
+            color: #aaa; border-bottom: 3px solid transparent; transition: all 0.2s;
+        }
+        .admin-tab.active { color: #fff; border-bottom-color: var(--admin-highlight); }
+        .admin-tab:hover { color: #ddd; }
+        .admin-body { flex: 1; overflow-y: auto; padding: 20px; }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+
+        /* Admin stats cards */
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+        .stat-card {
+            background: var(--admin-accent); border-radius: 8px; padding: 14px;
+            text-align: center;
+        }
+        .stat-card .num { font-size: 1.8rem; font-weight: bold; color: #4fc3f7; }
+        .stat-card .lbl { font-size: 0.78rem; color: #aaa; }
+
+        /* Unrecognized table */
+        .admin-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        .admin-table th { background: var(--admin-accent); padding: 10px; text-align: left; color: #ccc; }
+        .admin-table td { padding: 10px; border-bottom: 1px solid #2a2a4a; vertical-align: top; }
+        .admin-table tr:hover td { background: rgba(255,255,255,0.05); }
+        .add-response-btn {
+            background: #2196f3; border: none; color: white; border-radius: 6px;
+            padding: 4px 10px; font-size: 0.78rem; cursor: pointer;
+        }
+        .add-response-btn:hover { background: #1976d2; }
+        .delete-btn {
+            background: var(--admin-highlight); border: none; color: white; border-radius: 6px;
+            padding: 4px 10px; font-size: 0.78rem; cursor: pointer;
+        }
+
+        /* Add response form */
+        .admin-form { background: var(--admin-accent); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+        .admin-form label { display: block; font-size: 0.82rem; color: #aaa; margin-bottom: 4px; margin-top: 10px; }
+        .admin-form input, .admin-form textarea, .admin-form select {
+            width: 100%; padding: 8px 12px; background: var(--admin-bg); border: 1px solid #444;
+            border-radius: 6px; color: #eee; font-size: 0.88rem; outline: none;
+        }
+        .admin-form textarea { min-height: 120px; resize: vertical; }
+        .admin-form input:focus, .admin-form textarea:focus { border-color: #4fc3f7; }
+        .admin-save-btn {
+            margin-top: 12px; background: #4caf50; border: none; color: white;
+            border-radius: 8px; padding: 8px 20px; cursor: pointer; font-weight: bold;
+        }
+        .admin-save-btn:hover { background: #388e3c; }
+        .badge-new {
+            background: var(--admin-highlight); color: white; border-radius: 10px;
+            padding: 1px 7px; font-size: 0.72rem; margin-left: 6px;
+        }
+        .hint { font-size: 0.75rem; color: #888; margin-top: 4px; }
+        .export-btn {
+            background: #7b1fa2; border: none; color: white; border-radius: 8px;
+            padding: 8px 18px; cursor: pointer; font-size: 0.85rem; margin-top: 10px;
+        }
+
+        /* Login */
+        #admin-login {
+            display: flex; flex-direction: column; align-items: center;
+            justify-content: center; padding: 40px; gap: 14px;
+        }
+        #admin-login input {
+            padding: 10px 16px; border-radius: 8px; border: 1px solid #444;
+            background: var(--admin-bg); color: #eee; font-size: 1rem; width: 260px; outline: none;
+        }
+        #admin-login button {
+            background: var(--admin-highlight); border: none; color: white;
+            border-radius: 8px; padding: 10px 28px; cursor: pointer; font-weight: bold; font-size: 1rem;
+        }
+        #login-error { color: #e57373; font-size: 0.85rem; display: none; }
+        .progress-bar-wrap { background: #2a2a4a; border-radius: 6px; height: 8px; margin-top: 4px; }
+        .progress-bar { height: 8px; border-radius: 6px; background: linear-gradient(90deg, #4fc3f7, #4caf50); }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <header>
+        <h1>CHATBOT MAC-IA</h1>
+        <p class="tagline">Mediação, Autonomia e Criatividade + Inteligência Artificial</p>
+        <p>Seu assistente para metodologias de aprendizagem criativa</p>
+    </header>
+
+    <!-- Context indicator -->
+    <div class="context-bar" id="context-bar">
+        🧠 <strong>Contexto ativo:</strong> <span id="context-text"></span>
+        <span style="float:right;cursor:pointer;color:#aaa" onclick="clearContext()">✕ limpar</span>
+    </div>
+
+    <div class="chat-container">
+        <div class="chat-header">Como posso ajudar você hoje?</div>
+
+        <div class="chat-messages" id="chat-messages">
+            <div class="message bot-message">
+                Olá! Sou o <strong>MAC_IA</strong>, seu assistente para metodologias de aprendizagem criativa com IA! 😊<br><br>
+                Posso ajudar com planejamento de aulas, inclusão, metodologias ativas, educação infantil, letramento, bem-estar do professor e muito mais.<br><br>
+                <em>Dica: Mencione a série e disciplina para respostas personalizadas!</em><br><br>
+                Por onde gostaria de começar?
+            </div>
+        </div>
+
+        <div class="quick-actions">
+            <div class="quick-label">Sugestões rápidas:</div>
+            <div class="quick-list" id="quick-suggestions"></div>
+        </div>
+
+        <div class="chat-input">
+            <input type="text" id="user-input" placeholder="Digite sua mensagem aqui..." onkeypress="handleKeyPress(event)">
+            <button onclick="sendMessage()">Enviar</button>
+        </div>
+    </div>
+
+    <div class="categories">
+        <h2 class="category-title">Categorias de Resposta</h2>
+        <p style="margin-bottom:12px;font-size:0.9rem">Clique para explorar:</p>
+        <div class="category-list" id="category-list"></div>
+    </div>
+
+    <footer>
+        MAC_IA - Assistente para Professores • 2025
+        <br>
+        <span id="admin-trigger" onclick="adminTriggerClick()" title="Painel administrativo">⚙</span>
+    </footer>
+</div>
+
+<!-- ===================== ADMIN OVERLAY ===================== -->
+<div id="admin-overlay">
+    <div id="admin-modal">
+        <div id="admin-header">
+            <h2>⚙ Painel Administrativo MAC_IA</h2>
+            <button id="admin-close" onclick="closeAdmin()">✕ Fechar</button>
+        </div>
+
+        <!-- Login screen -->
+        <div id="admin-login">
+            <h3 style="color:#4fc3f7">Acesso Restrito</h3>
+            <input type="password" id="admin-pass" placeholder="Senha do administrador" onkeypress="if(event.key==='Enter')checkLogin()">
+            <button onclick="checkLogin()">Entrar</button>
+            <span id="login-error">Senha incorreta</span>
+        </div>
+
+        <!-- Admin content (hidden until login) -->
+        <div id="admin-content" style="display:none;flex-direction:column;flex:1;overflow:hidden">
+            <div class="admin-tabs">
+                <div class="admin-tab active" onclick="switchTab('stats')">📊 Painel</div>
+                <div class="admin-tab" onclick="switchTab('unrecognized')">❓ Sem Resposta <span class="badge-new" id="unrec-badge">0</span></div>
+                <div class="admin-tab" onclick="switchTab('custom')">✏ Respostas Customizadas</div>
+                <div class="admin-tab" onclick="switchTab('feedback')">💬 Feedback</div>
+            </div>
+            <div class="admin-body">
+                <!-- Stats -->
+                <div class="tab-panel active" id="tab-stats">
+                    <div class="stats-grid" id="stats-grid"></div>
+                    <h4 style="margin-bottom:10px;color:#ccc">Categorias mais acessadas</h4>
+                    <div id="category-stats"></div>
+                    <button class="export-btn" onclick="exportData()">⬇ Exportar dados (JSON)</button>
+                </div>
+
+                <!-- Unrecognized -->
+                <div class="tab-panel" id="tab-unrecognized">
+                    <p style="color:#aaa;margin-bottom:14px;font-size:0.85rem">
+                        Perguntas que não encontraram resposta, ordenadas por frequência. Adicione respostas para enriquecer o bot.
+                    </p>
+                    <table class="admin-table" id="unrec-table">
+                        <thead><tr>
+                            <th>Pergunta do usuário</th><th style="width:60px">Vezes</th>
+                            <th style="width:100px">Última vez</th><th style="width:100px">Ação</th>
+                        </tr></thead>
+                        <tbody id="unrec-tbody"></tbody>
+                    </table>
+                    <div id="add-response-form" style="display:none;margin-top:20px">
+                        <h4 style="color:#4fc3f7;margin-bottom:10px">Adicionar resposta para: <em id="form-question-preview" style="color:#ffd54f"></em></h4>
+                        <div class="admin-form">
+                            <label>Palavras-chave (separadas por vírgula)</label>
+                            <input type="text" id="form-keywords" placeholder="ex: letramento, leitura, alfabetização">
+                            <p class="hint">Use termos que o usuário provavelmente digitará</p>
+                            <label>Nome da categoria</label>
+                            <input type="text" id="form-category-name" placeholder="ex: Letramento Digital">
+                            <label>Resposta (HTML permitido)</label>
+                            <textarea id="form-response" placeholder="Digite a resposta que o bot deve dar..."></textarea>
+                            <button class="admin-save-btn" onclick="saveCustomResponse()">💾 Salvar e Publicar</button>
+                            <button onclick="cancelForm()" style="margin-left:10px;background:none;border:none;color:#aaa;cursor:pointer">Cancelar</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Custom responses -->
+                <div class="tab-panel" id="tab-custom">
+                    <p style="color:#aaa;margin-bottom:14px;font-size:0.85rem">Respostas criadas por você. Clique em "Nova" para adicionar sem base em pergunta prévia.</p>
+                    <button class="admin-save-btn" onclick="showBlankForm()" style="margin-bottom:16px">+ Nova Resposta</button>
+                    <div id="custom-form-blank" style="display:none;margin-bottom:20px">
+                        <div class="admin-form">
+                            <label>Palavras-chave (separadas por vírgula)</label>
+                            <input type="text" id="blank-keywords" placeholder="ex: portfolio, portfólio, dossiê">
+                            <label>Nome da categoria</label>
+                            <input type="text" id="blank-category-name" placeholder="ex: Portfólio de Aprendizagem">
+                            <label>Resposta (HTML permitido)</label>
+                            <textarea id="blank-response" placeholder="Digite a resposta que o bot deve dar..."></textarea>
+                            <button class="admin-save-btn" onclick="saveBlankResponse()">💾 Salvar e Publicar</button>
+                            <button onclick="document.getElementById('custom-form-blank').style.display='none'" style="margin-left:10px;background:none;border:none;color:#aaa;cursor:pointer">Cancelar</button>
+                        </div>
+                    </div>
+                    <table class="admin-table">
+                        <thead><tr>
+                            <th>Categoria</th><th>Keywords</th><th style="width:80px">Ação</th>
+                        </tr></thead>
+                        <tbody id="custom-tbody"></tbody>
+                    </table>
+                </div>
+
+                <!-- Feedback -->
+                <div class="tab-panel" id="tab-feedback">
+                    <p style="color:#aaa;margin-bottom:14px;font-size:0.85rem">Avaliações dos usuários sobre as respostas do bot.</p>
+                    <div id="feedback-content"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ===================== JAVASCRIPT ===================== -->
+<script>
+'use strict';
+
+// ================================================================
+// CONFIGURAÇÃO GLOBAL
+// ================================================================
+const CONFIG = {
+    adminPassword: 'maciadmin2025', // Altere aqui
+    maxContextMessages: 6,
+    minMatchScore: 2,
+    keys: {
+        unrecognized: 'mac_ia_unrec_v2',
+        custom:       'mac_ia_custom_v2',
+        feedback:     'mac_ia_feedback_v2',
+        stats:        'mac_ia_stats_v2'
+    }
+};
+
+// ================================================================
+// SESSÃO (memória conversacional)
+// ================================================================
+const session = {
+    gradeLevel: null,
+    subject:    null,
+    history:    [],   // últimas N mensagens do usuário
+    turnCount:  0
+};
+
+// ================================================================
+// BASE DE CONHECIMENTO PRINCIPAL
+// ================================================================
+const KNOWLEDGE_BASE = [
+    {
+        id: 'saudacao',
+        keywords: ['oi','olá','ola','hello','bom dia','boa tarde','boa noite','tudo bem','oi tudo','boa','hey'],
+        response: () => `Olá! Que bom ter você aqui! 😊<br><br>Como posso ajudar na sua prática pedagógica hoje? Posso sugerir atividades, metodologias, estratégias de avaliação, adaptar para inclusão, apoio emocional para professores e muito mais.<br><br><em>Dica: diga a série e disciplina para eu personalizar as sugestões!</em>`
+    },
+
+    // ── EDUCAÇÃO INFANTIL ────────────────────────────────────────
+    {
+        id: 'educacao_infantil',
+        keywords: [
+            'educação infantil','educacao infantil','maternal','berçário','bercario',
+            'creche','pré-escola','pre escola','pré escola','primeira infância',
+            'primeira infancia','0 a 5','0 a 6','bebê','bebe','campos de experiência',
+            'campos de experiencia','direitos de aprendizagem'
+        ],
+        response: () => `
+<strong>🧸 Educação Infantil com apoio da IA</strong><br><br>
+
+<strong>Introdução:</strong> Na Educação Infantil, o brincar é o eixo central de toda aprendizagem. A IA pode apoiar o professor na criação de materiais lúdicos, histórias personalizadas e ambientes de aprendizagem ricos em estímulos, sempre respeitando os Campos de Experiência da BNCC.<br><br>
+
+<strong>Atividade proposta — "Minha história com IA":</strong> Peça ao ChatGPT para criar uma história curta com os nomes das crianças da turma e um tema do universo delas (animais, natureza, personagens preferidos). Imprima e leia coletivamente, depois convide cada criança a "continuar" a história desenhando a próxima cena.<br><br>
+
+<strong>Ferramentas sugeridas:</strong>
+• <em>ChatGPT:</em> geração de histórias personalizadas, músicas, parlendas e atividades lúdicas<br>
+• <em>Canva com Magic Studio:</em> criação de cartazes coloridos, fichas de atividade e cenários temáticos<br>
+• <em>Book Creator:</em> produção de livros digitais ilustrados pelas crianças<br>
+• <em>Bearly.ai:</em> simplificação de textos para linguagem acessível à faixa etária<br><br>
+
+<strong>Campos de Experiência contemplados:</strong><br>
+• O eu, o outro e o nós<br>
+• Escuta, fala, pensamento e imaginação<br>
+• Traços, sons, cores e formas<br><br>
+
+<strong>Adaptações por faixa etária:</strong><br>
+• <em>Bebês (0-1 ano):</em> Use IA para criar playlists musicais temáticas e fichas sensoriais com texturas e cores<br>
+• <em>Crianças pequenas (2-3 anos):</em> Histórias curtas com repetição e personagens animais<br>
+• <em>Crianças (4-5 anos):</em> Projetos de investigação simples apoiados por imagens geradas com IA<br><br>
+
+<strong>Sugestão prática:</strong> Esta semana, use o ChatGPT para criar uma música de rotina personalizada para sua turma — com os nomes das crianças e as atividades do dia. Elas adoram se ouvir nas letras! 🎵`
+    },
+
+    // ── REDAÇÃO E LETRAMENTO ─────────────────────────────────────
+    {
+        id: 'redacao_letramento',
+        keywords: [
+            'redação','redacao','letramento','alfabetização','alfabetizacao',
+            'leitura','escrita','texto','produção textual','producao textual',
+            'escrita criativa','conto','crónica','cronica','poesia','poema',
+            'interpretação de texto','compreensão leitora','leitura crítica',
+            'leitura critica','fluência leitora','fluencia','ortografia',
+            'gramática','gramatica','gêneros textuais','generos textuais'
+        ],
+        response: () => `
+<strong>📝 Redação e Letramento com IA</strong><br><br>
+
+<strong>Introdução:</strong> A IA pode transformar a forma como trabalhamos leitura e escrita, oferecendo feedback instantâneo, sugestões de melhoria e até gerando textos-modelo para análise crítica pelos alunos.<br><br>
+
+<strong>Atividade proposta — "Diálogo com o texto":</strong> Escolha um gênero textual (crônica, artigo de opinião, conto). Peça à IA para gerar um texto de qualidade mediana sobre um tema do cotidiano dos alunos. A turma lê criticamente, identifica pontos fortes e fracos, e reescreve colaborativamente uma versão melhorada. Depois, cada aluno produz o próprio texto no mesmo gênero.<br><br>
+
+<strong>Ferramentas sugeridas:</strong>
+• <em>ChatGPT:</em> geração de textos-modelo, feedback de redação, sugestão de estruturas argumentativas<br>
+• <em>Grammarly (versão PT):</em> correção ortográfica e sugestões de clareza<br>
+• <em>LanguageTool:</em> verificação gramatical em português, gratuito<br>
+• <em>Canva:</em> para diagramação e publicação dos textos produzidos<br>
+• <em>Speechify:</em> leitura em voz alta dos textos para apoio à fluência<br><br>
+
+<strong>Estratégias por nível:</strong><br>
+• <em>Alfabetização (1º-2º ano):</em> IA gera textos com sílabas trabalhadas; aluno ilustra e lê em voz alta<br>
+• <em>Anos finais do fundamental:</em> Análise de fake news com IA para desenvolver letramento midiático<br>
+• <em>Ensino médio:</em> Produção de dissertação com IA como "consultora de estrutura" — aluno escreve, IA sugere melhorias<br><br>
+
+<strong>Prompt útil para você:</strong> <em>"Crie um texto argumentativo com 3 parágrafos sobre [tema] com nível de dificuldade adequado para alunos do [ano/série]. Inclua dois erros sutis de coerência para que os alunos identifiquem."</em><br><br>
+
+<strong>Sugestão prática:</strong> Experimente uma "oficina de reescrita" — o aluno entrega um rascunho, a IA dá feedback com perguntas (não respostas!) e ele escreve uma segunda versão. Essa abordagem desenvolve autonomia e pensamento crítico sem eliminar o protagonismo do estudante. ✍️`
+    },
+
+    // ── SAÚDE MENTAL DO PROFESSOR ────────────────────────────────
+    {
+        id: 'saude_mental',
+        keywords: [
+            'saúde mental','saude mental','burnout','esgotamento','exaustão','exaustao',
+            'cansaço','cansaco','estresse','stress','ansiedade','desanimado','desmotivado',
+            'angústia','angustia','sobrecarga','chorar','desistir','não aguento',
+            'nao aguento','difícil ser professor','dificil ser professor','bem-estar',
+            'bem estar','autocuidado','auto cuidado','equilíbrio','equilibrio',
+            'motivação','motivacao','sentindo mal','me sinto mal'
+        ],
+        response: () => `
+<strong>💚 Saúde Mental e Bem-estar do Professor</strong><br><br>
+
+Antes de qualquer estratégia: <strong>você importa.</strong> Seu cuidado pessoal não é egoísmo — é pré-requisito para um ensino de qualidade. Respira. 🌿<br><br>
+
+<strong>O que a pesquisa diz:</strong> Professores com bem-estar emocional elevado têm turmas com maior engajamento, menos conflitos e melhor aprendizagem. Cuidar de si é um ato pedagógico.<br><br>
+
+<strong>Estratégias com apoio de IA:</strong><br>
+• <em>Journaling digital:</em> Use o ChatGPT como "diário reflexivo" — desabafe e peça que ele te ajude a reencadrar situações difíceis com perguntas reflexivas<br>
+• <em>Planejamento antiestresse:</em> Peça à IA para organizar sua semana com blocos de trabalho e pausas programadas<br>
+• <em>Delegação inteligente:</em> Use IA para automatizar tarefas burocráticas (e-mails padrão, atas, relatórios simples) e liberar energia mental<br>
+• <em>Meditação guiada:</em> Apps como Insight Timer e Calm têm conteúdo gratuito em português<br><br>
+
+<strong>Sinais de alerta para buscar apoio profissional:</strong><br>
+• Dificuldade persistente de dormir ou levantar<br>
+• Sentimentos frequentes de inutilidade ou desesperança<br>
+• Irritabilidade desproporcional ou choro frequente<br>
+• Perda de satisfação em atividades que antes eram prazerosas<br><br>
+
+<strong>Recursos gratuitos:</strong><br>
+• <strong>CVV:</strong> 188 (24h, gratuito) — apoio emocional por ligação ou chat em cvv.org.br<br>
+• <strong>CAPS:</strong> Centro de Atenção Psicossocial — gratuito pelo SUS<br>
+• <strong>Vittude:</strong> plataforma com psicólogos online, alguns com valores reduzidos<br><br>
+
+<strong>Exercício rápido para agora (2 minutos):</strong><br>
+Feche os olhos. Respire fundo 3 vezes. Pense em <em>uma coisa</em> que funcionou bem esta semana — por menor que pareça. Agora escreva ela para não esquecer. Você não está falhando. Você está aprendendo, todo dia. 🌱<br><br>
+
+<strong>Sugestão prática:</strong> Use o ChatGPT esta semana para criar um "roteiro de segunda-feira" com suas 3 prioridades reais — não 10, apenas 3. Progresso sustentável começa com foco, não com perfeição.`
+    },
+
+    // ── APRENDIZAGEM POR PROJETOS ────────────────────────────────
+    {
+        id: 'projetos',
+        keywords: [
+            'aprendizagem por projetos','projeto','projetos','app interdisciplinar',
+            'interdisciplinar','trabalho por projetos','abp projetos','pbl'
+        ],
+        response: () => `
+<strong>🌍 Aprendizagem por Projetos com IA</strong><br><br>
+
+<strong>Introdução:</strong> A IA pode potencializar a Aprendizagem Baseada em Projetos, apoiando desde a investigação inicial até a produção dos resultados, promovendo autonomia, criatividade e pensamento crítico.<br><br>
+
+<strong>Sugestão — "Projeto Sustentabilidade na Escola":</strong> Os alunos usam IA para investigar problemas ambientais locais, propor soluções inovadoras e criar campanhas de conscientização com materiais visuais, textos e vídeos produzidos com apoio de ferramentas de IA.<br><br>
+
+<strong>Ferramentas sugeridas:</strong> Gemini com acesso à internet para pesquisas atualizadas, Canva com Magic Studio para materiais visuais, ChatGPT para roteiros e textos argumentativos.<br><br>
+
+<strong>Variações:</strong><br>
+• <em>Miniprojeto (1-2 semanas):</em> Um produto específico — cartaz, vídeo ou podcast<br>
+• <em>Projeto extenso (1-2 meses):</em> Múltiplos produtos, etapas de validação e apresentação para a comunidade<br><br>
+
+<strong>Sugestão prática:</strong> Inicie um miniprojeto onde os alunos usam IA em três etapas: pesquisa, criação e avaliação. Ao final, promova uma roda de conversa sobre como a IA contribuiu para o processo.`
+    },
+
+    // ── APRENDIZAGEM BASEADA EM PROBLEMAS ───────────────────────
+    {
+        id: 'problemas',
+        keywords: [
+            'aprendizagem baseada em problemas','resolução de problemas',
+            'situação-problema','situacao-problema','investigação ativa','investigacao ativa',
+            'problemas reais','abp problemas','problem-based'
+        ],
+        response: () => `
+<strong>🧩 Aprendizagem Baseada em Problemas com IA</strong><br><br>
+
+<strong>Introdução:</strong> A ABP estimula os alunos a investigar, refletir e propor soluções para situações reais. A IA pode apoiar esse processo com curadoria de informações, geração de hipóteses e organização de ideias.<br><br>
+
+<strong>Atividade proposta:</strong> Escolha um problema real da comunidade ou do cotidiano escolar. Peça aos alunos que usem ChatGPT, Gemini ou Perplexity para pesquisar causas, impactos e possíveis soluções. Depois organizem os dados e apresentem propostas em vídeo, podcast ou infográfico.<br><br>
+
+<strong>Ferramentas sugeridas:</strong> ChatGPT para perguntas investigativas; Gemini para dados atualizados; Canva com Magic Studio para materiais visuais; Copilot para relatórios colaborativos.<br><br>
+
+<strong>Adaptações:</strong><br>
+• <em>Ensino fundamental:</em> Problemas locais simples com apoio visual<br>
+• <em>Ensino médio:</em> Problemas interdisciplinares com análise crítica<br>
+• <em>Ensino superior:</em> Problemas complexos com viabilidade técnica e econômica<br><br>
+
+<strong>Sugestão prática:</strong> Na próxima aula, proponha um problema real e peça aos alunos que elaborem três perguntas investigativas com ajuda da IA. Use essas perguntas como ponto de partida para a construção coletiva de soluções.`
+    },
+
+    // ── GAMIFICAÇÃO ──────────────────────────────────────────────
+    {
+        id: 'gamificacao',
+        keywords: [
+            'gamificação','gamificacao','gamificar','jogo educativo','jogo','game',
+            'pontuação','pontuacao','ranking','missão','missao','recompensa',
+            'emblema','badge','nivel','nível','desafio educativo','kahoot',
+            'quizizz','classcraft','dinâmica lúdica','dinamica ludica'
+        ],
+        response: () => `
+<strong>🎮 Gamificação com Elementos de IA</strong><br><br>
+
+<strong>Introdução:</strong> A IA pode ajudar a criar sistemas de gamificação personalizados que respondem ao progresso e estilo de aprendizagem dos alunos, promovendo engajamento contínuo e autonomia.<br><br>
+
+<strong>Atividade — "Missão Histórica":</strong> Os alunos embarcam em uma aventura onde cada fase é um período histórico. A IA gera desafios adaptativos com base no desempenho anterior, oferecendo pistas e feedback em tempo real.<br><br>
+
+<strong>Ferramentas sugeridas:</strong> ChatGPT para narrativas e desafios personalizados; Classcraft para progressão gamificada; Google Classroom com Gemini para acompanhar desempenho; Canva com Magic Studio para cards e certificados.<br><br>
+
+<strong>Variações:</strong><br>
+• <em>Simples:</em> Sistema de pontos, badges e tabelas de progresso com feedback gerado por IA<br>
+• <em>Complexa:</em> Narrativa imersiva com missões, avatares e trilhas de habilidades<br><br>
+
+<strong>Sugestão prática:</strong> Comece com três níveis de conquista (bronze, prata, ouro) com critérios claros. Use IA para gerar feedback personalizado para cada nível e desafios bônus para quem atingir o ouro. 🏆`
+    },
+
+    // ── AULA INVERTIDA ───────────────────────────────────────────
+    {
+        id: 'aula_invertida',
+        keywords: [
+            'aula invertida','sala de aula invertida','flipped classroom','flipped',
+            'flip classroom','pré-aula','pre-aula','conteúdo antecipado',
+            'conteudo antecipado','estudo prévio','estudo previo','estudar em casa',
+            'vídeo antes da aula','video antes da aula','aula inversora'
+        ],
+        response: () => `
+<strong>🔄 Aula Invertida com apoio da IA</strong><br><br>
+
+<strong>Introdução:</strong> A aula invertida coloca o aluno como protagonista, explorando o conteúdo antes do encontro presencial. A IA pode personalizar esse processo com materiais adaptados e estímulo à autonomia.<br><br>
+
+<strong>Atividade proposta:</strong> Envie aos alunos um vídeo curto sobre o tema (gerado com Pictory ou Canva Video). Depois, peça que usem ChatGPT ou Gemini para gerar perguntas ou responder a um desafio antes da aula. Isso prepara o terreno para discussões mais profundas em sala.<br><br>
+
+<strong>Ferramentas sugeridas:</strong> ChatGPT para resumos e desafios pré-aula; Gemini para conteúdos complementares; Canva com Magic Studio para vídeos explicativos.<br><br>
+
+<strong>Adaptações:</strong><br>
+• <em>Ensino fundamental:</em> Vídeos curtos e perguntas simples com apoio visual<br>
+• <em>Ensino médio:</em> Debates baseados em perguntas geradas por IA antes da aula<br>
+• <em>Ensino superior:</em> Produção de podcasts ou infográficos pelos alunos com apoio de IA<br><br>
+
+<strong>Sugestão prática:</strong> Envie um conteúdo prévio com apoio da IA e peça que cada aluno traga uma pergunta ou insight para compartilhar. Isso transforma a dinâmica da sala!`
+    },
+
+    // ── METODOLOGIAS ATIVAS ──────────────────────────────────────
+    {
+        id: 'metodologias',
+        keywords: [
+            'metodologia ativa','metodologias ativas','aprendizagem ativa',
+            'ensino ativo','peer instruction','rotação por estações',
+            'design thinking','stem','steam','aprendizagem experiencial'
+        ],
+        response: () => `
+<strong>🚀 Metodologias Ativas com IA</strong><br><br>
+
+<strong>Introdução:</strong> As metodologias ativas colocam os alunos no centro do processo de aprendizagem, e a IA pode potencializar isso com personalização e engajamento contínuo.<br><br>
+
+<strong>Atividade proposta:</strong> Use abordagens como sala de aula invertida, ABP ou rotação por estações com apoio da IA para personalizar conteúdos e atividades por grupo.<br><br>
+
+<strong>Ferramentas sugeridas:</strong> ChatGPT para criar roteiros; Copilot para buscar informações atualizadas; Canva com Magic Studio para apresentar soluções visualmente.<br><br>
+
+<strong>Adaptações:</strong><br>
+• <em>Ensino básico:</em> Atividades simples com narrativas criadas por IA<br>
+• <em>Ensino fundamental:</em> Projetos com coleta de dados e protótipos<br>
+• <em>Ensino superior:</em> Problemas complexos com análise de viabilidade apoiada por IA<br><br>
+
+<strong>Sugestão prática:</strong> Divida a turma em grupos e peça que elaborem 3 perguntas para fazer à IA sobre o tema estudado. Discuta criticamente as respostas comparando com fontes humanas.`
+    },
+
+    // ── INCLUSÃO ────────────────────────────────────────────────
+    {
+        id: 'inclusao',
+        keywords: [
+            'inclusão','inclusao','adaptação','adaptacao','necessidade especial',
+            'necessidades especiais','acessibilidade','deficiência','deficiencia',
+            'tdah','tea','autismo','autista','dislexia','baixa visão','baixa visao',
+            'deficiência auditiva','deficiencia auditiva','libras','superdotação',
+            'superdotacao','altas habilidades','deficiência intelectual','pei',
+            'plano educacional individualizado'
+        ],
+        response: () => `
+<strong>🌈 Estratégias de Inclusão com IA</strong><br><br>
+
+A IA pode ser uma grande aliada para criar materiais acessíveis, promovendo equidade e participação ativa de todos os estudantes.<br><br>
+
+<strong>Por perfil de necessidade:</strong><br>
+• <strong>Dificuldades de leitura:</strong> ChatGPT para simplificar textos; Google Text-to-Speech para converter em áudio<br>
+• <strong>TDAH:</strong> Atividades em etapas curtas com checklists visuais e reforços positivos gerados por IA<br>
+• <strong>Baixa visão:</strong> Alto contraste, fontes ampliadas, VoiceOver ou Narrador do Windows<br>
+• <strong>Dislexia:</strong> Fonte OpenDyslexic, espaçamento maior, Immersive Reader para leitura guiada<br>
+• <strong>Deficiência auditiva:</strong> Legendas automáticas com CapCut ou Descript; HandTalk para Libras<br>
+• <strong>Deficiência intelectual:</strong> Linguagem simples, imagens ilustrativas, explicações passo a passo com IA<br>
+• <strong>Altas habilidades:</strong> Desafios personalizados, projetos independentes por interesse<br><br>
+
+<strong>Ferramenta destaque — Microsoft Immersive Reader:</strong> Integrado ao Word Online, ajusta fonte, espaçamento, leitura em voz alta, quebra silábica e tradução. Gratuito!<br><br>
+
+<strong>Sugestão prática:</strong> Na próxima atividade, ofereça pelo menos duas formas diferentes de demonstrar a aprendizagem — escrito, podcast ou apresentação visual. A IA ajuda os alunos a escolher o formato que melhor se adapta às suas habilidades. 🌟`
+    },
+
+    // ── PLANEJAMENTO ─────────────────────────────────────────────
+    {
+        id: 'planejamento',
+        keywords: [
+            'planejamento','plano de aula','plano aula','sequência didática',
+            'sequencia didatica','roteiro de aula','atividade','ensinar conteúdo',
+            'organizar aula','preparar aula','estruturar aula','objetivo de aprendizagem',
+            'habilidade do aluno'
+        ],
+        response: () => {
+            const ctx = getContextSuffix();
+            return `
+<strong>📝 Vamos planejar juntos sua aula!</strong><br><br>
+
+Para personalizar ao máximo, me conte:<br>
+• Qual é o tema ou conteúdo?<br>
+• Para qual etapa de ensino?<br>
+• Quanto tempo você tem disponível?<br>
+• Tem algum objetivo específico?<br><br>
+
+<em>Enquanto isso, uma ideia prática:</em> Se estiver trabalhando qualquer tema, peça ao ChatGPT: <em>"Crie um plano de aula de [X] minutos sobre [tema] para [série], incluindo uma atividade hands-on, uma dinâmica colaborativa e uma avaliação formativa rápida."</em><br><br>
+
+<strong>Sugestão para já:</strong> Na próxima aula, peça que os alunos criem um "quiz" no Google Forms sobre o conteúdo estudado, usando IA para formular perguntas com diferentes níveis de dificuldade e feedback automático.${ctx}`;
+        }
+    },
+
+    // ── AVALIAÇÃO ────────────────────────────────────────────────
+    {
+        id: 'avaliacao',
+        keywords: [
+            'avaliação','avaliacao','prova','teste','nota','boletim','rubrica',
+            'autoavaliação','autoavaliacao','avaliação formativa','avaliacao formativa',
+            'portfólio','portfolio','feedback aos alunos','avaliar aprendizagem',
+            'verificação de aprendizagem'
+        ],
+        response: () => `
+<strong>📊 Avaliação com IA: Além das notas!</strong><br><br>
+
+<strong>Introdução:</strong> A avaliação formativa com IA pode ir muito além de dar notas, focando no processo com feedback instantâneo, adaptativo e personalizado.<br><br>
+
+<strong>Sugestão de atividade:</strong> Use o Google Forms para autoavaliações rápidas com feedback personalizado baseado em palavras-chave configuradas, ou com auxílio do Gemini integrado ao formulário.<br><br>
+
+<strong>Ferramentas sugeridas:</strong> ChatGPT para criar rubricas detalhadas e sugestões de feedback; Quizizz para avaliações gamificadas com relatórios automáticos.<br><br>
+
+<strong>Adaptações:</strong><br>
+• <em>Fundamental:</em> Emojis, avatares e cores para feedback visual e motivacional<br>
+• <em>Médio:</em> Gamificação com Classcraft ou Quizizz<br>
+• <em>Superior:</em> Peer feedback com análise de sentimentos via IA<br><br>
+
+<strong>Sugestão prática:</strong> Experimente avaliação em três tempos: autoavaliação → avaliação pelos pares → sua avaliação. Compare os resultados e use IA para identificar padrões e lacunas!`
+    },
+
+    // ── BNCC ─────────────────────────────────────────────────────
+    {
+        id: 'bncc',
+        keywords: [
+            'bncc','base nacional comum curricular','currículo','curriculo',
+            'habilidade bncc','competência bncc','competencia bncc',
+            'alinhamento curricular','objetivos de aprendizagem bncc',
+            'ef','em','ei','campo de experiência'
+        ],
+        response: () => `
+<strong>📚 BNCC e Currículo com apoio da IA</strong><br><br>
+
+<strong>Introdução:</strong> A IA pode ajudar a alinhar suas atividades às competências e habilidades da BNCC de forma criativa e eficiente.<br><br>
+
+<strong>Sugestão de atividade:</strong> Use o ChatGPT ou Gemini para analisar seu plano de aula e sugerir conexões com habilidades específicas da BNCC. Prompt sugerido: <em>"Quais habilidades da BNCC para o [ano] de [componente] podem ser trabalhadas com uma atividade sobre [tema]?"</em><br><br>
+
+<strong>Ferramentas sugeridas:</strong> Perplexity para pesquisar competências por ano e componente; EduMapas IA para cruzar objetivos com habilidades da BNCC.<br><br>
+
+<strong>Adaptações:</strong><br>
+• <em>Educação Infantil:</em> Campos de experiência e direitos de aprendizagem com narrativas lúdicas<br>
+• <em>Ensino Fundamental:</em> Sequências didáticas por habilidade para diferentes níveis<br>
+• <em>Ensino Médio:</em> Competências gerais com projetos interdisciplinares e itinerários formativos<br><br>
+
+<strong>Sugestão prática:</strong> Selecione uma habilidade da BNCC e peça à IA três atividades diferentes para desenvolvê-la, considerando estilos de aprendizagem distintos.`
+    },
+
+    // ── IA NA EDUCAÇÃO ───────────────────────────────────────────
+    {
+        id: 'ia_educacao',
+        keywords: [
+            'inteligência artificial na educação','ia na educação','ia na educacao',
+            'chatgpt na escola','usar ia em sala','como usar ia','gemini na educação',
+            'copilot educação','ética da ia','etica da ia','ia generativa',
+            'uso responsável da ia','uso responsavel da ia'
+        ],
+        response: () => `
+<strong>🤖 IA na Educação: Além do básico</strong><br><br>
+
+<strong>Introdução:</strong> A IA generativa pode ser parceira criativa, adaptando conteúdos, sugerindo abordagens e promovendo protagonismo estudantil — mas exige uso crítico e ético.<br><br>
+
+<strong>Atividade — "Criação colaborativa com IA":</strong> Comece uma narrativa e peça que cada aluno continue com ajuda da IA. A regra: devem modificar pelo menos 30% da sugestão para torná-la autoral. Ao final, discutam sobre autoria, criatividade e o papel da IA.<br><br>
+
+<strong>Prompt útil:</strong> <em>"Aja como especialista em [área] e crie uma atividade para [série] sobre [tema] que desenvolva [habilidade]."</em><br><br>
+
+<strong>Dimensões éticas para trabalhar com alunos:</strong><br>
+• Identificar se um texto foi gerado por IA<br>
+• Viés algorítmico e representatividade<br>
+• Privacidade e proteção de dados<br>
+• Direitos autorais e plágio na era da IA<br><br>
+
+<strong>Sugestão prática:</strong> Crie materiais diferenciados para 3 alunos com perfis distintos usando IA — estilos de aprendizagem, ritmos ou interesses diferentes. Compartilhe o processo com a turma!`
+    },
+
+    // ── FERRAMENTAS DIGITAIS ─────────────────────────────────────
+    {
+        id: 'ferramentas',
+        keywords: [
+            'ferramenta digital','ferramentas digitais','aplicativo educativo',
+            'software educacional','plataforma educacional','tecnologia educacional',
+            'edtech','recursos digitais','canva','kahoot','padlet','quizizz',
+            'google classroom','google sala de aula','miro','figma educação'
+        ],
+        response: () => `
+<strong>🛠️ Ferramentas Digitais para Aprendizagem Criativa</strong><br><br>
+
+<strong>Para criação de conteúdo:</strong> Canva (com Magic Studio), Adobe Express (com Firefly)<br>
+<strong>Para quizzes interativos:</strong> Kahoot, Quizizz, BookWidgets (com IA)<br>
+<strong>Para colaboração:</strong> Padlet, Google Docs (com Gemini), FigJam (com AI Assist)<br>
+<strong>Para áudio e vídeo:</strong> Descript (podcast com IA), CapCut (edição com IA)<br>
+<strong>Para programação criativa:</strong> Scratch, MakeCode (com Copilot)<br>
+<strong>Para mapas mentais:</strong> MindMeister (com AI), Miro Mind Map<br>
+<strong>Para letramento:</strong> Immersive Reader, Speechify, LanguageTool<br><br>
+
+<strong>Dica de prompt:</strong> <em>"Crie um plano de aula de 45 minutos sobre [tema] para [série], incluindo atividade hands-on e avaliação formativa."</em><br><br>
+
+<strong>Sugestão prática:</strong> Experimente o Canva esta semana para criar uma atividade visual atraente. Use o Magic Write para gerar ideias e iterar rapidamente! 🎨`
+    }
+];
+
+// ================================================================
+// MATCHING ENGINE — BASEADO EM PONTUAÇÃO
+// ================================================================
+function scoreMessage(msgLower, keywords) {
+    let score = 0;
+    for (const kw of keywords) {
+        if (msgLower.includes(kw)) {
+            // Frases longas valem mais que palavras isoladas
+            score += kw.split(/\s+/).length * 2 + kw.length * 0.1;
+        }
+    }
+    return score;
+}
+
+function findBestMatch(message) {
+    const lower = message.toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, ''); // remove acentos para matching
+    
+    let best = { score: 0, item: null };
+
+    // Verifica base principal
+    for (const cat of KNOWLEDGE_BASE) {
+        const normalizedKws = cat.keywords.map(k =>
+            k.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+        const score = scoreMessage(lower, normalizedKws);
+        if (score > best.score) best = { score, item: cat };
+    }
+
+    // Verifica respostas customizadas
+    const customs = loadStorage(CONFIG.keys.custom, []);
+    for (const cr of customs) {
+        const normalizedKws = cr.keywords.map(k =>
+            k.normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+        const score = scoreMessage(lower, normalizedKws);
+        if (score > best.score) best = { score, item: cr };
+    }
+
+    return best.score >= CONFIG.minMatchScore ? best.item : null;
+}
+
+// ================================================================
+// EXTRAÇÃO E GERENCIAMENTO DE CONTEXTO
+// ================================================================
+const GRADE_PATTERNS = [
+    { regex: /infant[il]|maternal|berc[aá]rio|creche|pr[eé].escola/i, label: 'Educação Infantil' },
+    { regex: /[12345][oº°]\s*ano|anos iniciais|fund\w*\s*[i1]/i, label: 'Ensino Fundamental I' },
+    { regex: /[6789][oº°]\s*ano|anos finais|fund\w*\s*[i2]{2}/i, label: 'Ensino Fundamental II' },
+    { regex: /ensino m[eé]dio|[123][aª]\s*s[eé]rie\s*m[eé]|EM\b/i, label: 'Ensino Médio' },
+    { regex: /superior|universit|faculdade|gradua[çc][aã]o/i, label: 'Ensino Superior' }
+];
+
+const SUBJECT_PATTERNS = [
+    { regex: /matem[aá]tica|c[aá]lculo|geometria|[aá]lgebra/i, label: 'Matemática' },
+    { regex: /portugu[eê]s|reda[çc][aã]o|letramento|leitura|escrita/i, label: 'Língua Portuguesa' },
+    { regex: /ci[eê]ncias|biologia|f[ií]sica|qu[ií]mica/i, label: 'Ciências' },
+    { regex: /hist[oó]ria|geografia/i, label: 'História/Geografia' },
+    { regex: /artes?|m[uú]sica|teatro|dan[çc]a/i, label: 'Artes' },
+    { regex: /educa[çc][aã]o f[ií]sica|esporte/i, label: 'Educação Física' },
+    { regex: /ingl[eê]s|espanhol|l[íi]ngua estrangeira/i, label: 'Língua Estrangeira' }
+];
+
+function updateContext(message) {
+    // Detectar série
+    for (const p of GRADE_PATTERNS) {
+        if (p.regex.test(message)) { session.gradeLevel = p.label; break; }
+    }
+    // Detectar disciplina
+    for (const p of SUBJECT_PATTERNS) {
+        if (p.regex.test(message)) { session.subject = p.label; break; }
+    }
+    // Atualizar histórico
+    session.history.push(message);
+    if (session.history.length > CONFIG.maxContextMessages) session.history.shift();
+    session.turnCount++;
+    renderContextBar();
+}
+
+function renderContextBar() {
+    const bar = document.getElementById('context-bar');
+    const txt = document.getElementById('context-text');
+    const parts = [];
+    if (session.gradeLevel) parts.push(`📚 ${session.gradeLevel}`);
+    if (session.subject) parts.push(`📖 ${session.subject}`);
+    if (parts.length > 0) {
+        txt.innerHTML = parts.join(' &nbsp;|&nbsp; ');
+        bar.classList.add('visible');
+    } else {
+        bar.classList.remove('visible');
+    }
+}
+
+function clearContext() {
+    session.gradeLevel = null;
+    session.subject = null;
+    renderContextBar();
+}
+
+function getContextSuffix() {
+    if (!session.gradeLevel && !session.subject) return '';
+    const parts = [session.gradeLevel, session.subject].filter(Boolean).join(' • ');
+    return `<br><br><small style="color:#888;border-top:1px solid #eee;display:block;padding-top:8px;margin-top:4px">💡 Contexto ativo: ${parts}</small>`;
+}
+
+// ================================================================
+// SUGESTÕES RÁPIDAS DINÂMICAS
+// ================================================================
+const ALL_SUGGESTIONS = [
+    'Atividade para Educação Infantil 🧸',
+    'Ajuda com redação e letramento ✍️',
+    'Estou me sentindo esgotado 💚',
+    'Como gamificar minha aula? 🎮',
+    'Aula invertida — como começar?',
+    'Plano de aula alinhado à BNCC',
+    'Ferramentas digitais gratuitas',
+    'Avaliação formativa com IA',
+    'Inclusão na prática 🌈',
+    'Projeto interdisciplinar 🌍',
+    'Aprendizagem baseada em problemas',
+    'Usar IA de forma ética na escola'
+];
+
+function renderSuggestions() {
+    const el = document.getElementById('quick-suggestions');
+    // Selecionar 4 aleatórias a cada renderização
+    const shuffled = [...ALL_SUGGESTIONS].sort(() => Math.random() - 0.5).slice(0, 4);
+    el.innerHTML = shuffled.map(s =>
+        `<span class="quick-btn" onclick="useQuickSuggestion('${s.replace(/'/g,"\\'")}')">
+            ${s}
+        </span>`
+    ).join('');
+}
+
+function useQuickSuggestion(text) {
+    document.getElementById('user-input').value = text;
+    sendMessage();
+}
+
+// ================================================================
+// CATEGORIAS — renderização dinâmica
+// ================================================================
+const CATEGORY_MAP = {
+    'educacao_infantil': '🧸 Ed. Infantil',
+    'redacao_letramento': '✍️ Redação',
+    'saude_mental': '💚 Saúde Mental',
+    'gamificacao': '🎮 Gamificação',
+    'aula_invertida': '🔄 Aula Invertida',
+    'metodologias': '🚀 Metodologias',
+    'inclusao': '🌈 Inclusão',
+    'planejamento': '📝 Planejamento',
+    'avaliacao': '📊 Avaliação',
+    'bncc': '📚 BNCC',
+    'ia_educacao': '🤖 IA Educação',
+    'projetos': '🌍 Projetos',
+    'problemas': '🧩 ABP',
+    'ferramentas': '🛠️ Ferramentas'
+};
+
+const CATEGORY_PROMPTS = {
+    'educacao_infantil': 'Atividade para Educação Infantil',
+    'redacao_letramento': 'Como trabalhar redação e letramento com IA?',
+    'saude_mental': 'Preciso de apoio, estou me sentindo esgotado',
+    'gamificacao': 'Gamificação na sala de aula',
+    'aula_invertida': 'Quero usar aula invertida',
+    'metodologias': 'Quero conhecer metodologias ativas',
+    'inclusao': 'Como fazer adaptação para inclusão?',
+    'planejamento': 'Preciso de ajuda com planejamento de aula',
+    'avaliacao': 'Preciso de ideias para avaliação',
+    'bncc': 'Como alinhar à BNCC?',
+    'ia_educacao': 'Como usar IA na educação de forma ética?',
+    'projetos': 'Aprendizagem por projetos',
+    'problemas': 'Aprendizagem baseada em problemas',
+    'ferramentas': 'Quais ferramentas digitais usar?'
+};
+
+function renderCategories() {
+    const el = document.getElementById('category-list');
+    el.innerHTML = Object.entries(CATEGORY_MAP).map(([id, label]) =>
+        `<div class="category-item" onclick="useCategory('${id}')">${label}</div>`
+    ).join('');
+}
+
+function useCategory(id) {
+    const prompt = CATEGORY_PROMPTS[id] || id;
+    document.getElementById('user-input').value = prompt;
+    sendMessage();
+}
+
+// ================================================================
+// ENVIO E RESPOSTA
+// ================================================================
+function handleKeyPress(e) { if (e.key === 'Enter') sendMessage(); }
+
+function sendMessage() {
+    const input = document.getElementById('user-input');
+    const msg = input.value.trim();
+    if (!msg) return;
+
+    addUserMessage(msg);
+    input.value = '';
+    updateContext(msg);
+    renderSuggestions(); // Atualiza sugestões a cada turno
+
+    showTyping();
+    const delay = 600 + Math.random() * 600;
+    setTimeout(() => {
+        removeTyping();
+        const response = generateResponse(msg);
+        const msgId = 'msg_' + Date.now();
+        addBotMessage(response, msgId, msg);
+        trackStats(msg);
+    }, delay);
+}
+
+function generateResponse(message) {
+    const match = findBestMatch(message);
+    if (match) {
+        const resp = typeof match.response === 'function' ? match.response() : match.response;
+        return resp + getContextSuffix();
+    }
+
+    // Sem match — registrar para aprendizado
+    registerUnrecognized(message);
+    return defaultResponse();
+}
+
+function defaultResponse() {
+    return `
+🤔 Não encontrei uma resposta específica para isso ainda, mas estou aprendendo!<br><br>
+
+Você pode tentar reformular ou escolher uma das categorias abaixo. Sua pergunta foi registrada e será analisada para melhorar minhas respostas futuras. 😊<br><br>
+
+<strong>Posso ajudar com:</strong><br>
+• Educação Infantil, Redação e Letramento<br>
+• Saúde Mental do Professor<br>
+• Planejamento, Avaliação, BNCC<br>
+• Metodologias ativas, Gamificação, Aula Invertida, ABP<br>
+• Inclusão, Ferramentas digitais, IA na educação<br><br>
+
+<em>Dica: mencione a série e disciplina para respostas mais personalizadas!</em>`;
+}
+
+// ================================================================
+// UI HELPERS
+// ================================================================
+function addUserMessage(text) {
+    const el = document.createElement('div');
+    el.className = 'message user-message';
+    el.textContent = text;
+    getChat().appendChild(el);
+    scrollChat();
+}
+
+function addBotMessage(html, msgId, originalUserMsg) {
+    const wrapper = document.createElement('div');
+    wrapper.style.alignSelf = 'flex-start';
+    wrapper.style.maxWidth = '82%';
+
+    const msg = document.createElement('div');
+    msg.className = 'message bot-message';
+    msg.style.marginBottom = '4px';
+    msg.innerHTML = html;
+
+    const feedRow = document.createElement('div');
+    feedRow.className = 'feedback-row';
+    feedRow.innerHTML = `
+        <span class="feedback-label">Foi útil?</span>
+        <button class="feedback-btn" id="fb-yes-${msgId}" onclick="sendFeedback('${msgId}','${escapeAttr(originalUserMsg)}',true)">👍 Sim</button>
+        <button class="feedback-btn" id="fb-no-${msgId}" onclick="sendFeedback('${msgId}','${escapeAttr(originalUserMsg)}',false)">👎 Não</button>
+    `;
+
+    wrapper.appendChild(msg);
+    wrapper.appendChild(feedRow);
+    getChat().appendChild(wrapper);
+    scrollChat();
+}
+
+function escapeAttr(str) {
+    return str.replace(/'/g, "\\'").replace(/"/g, '&quot;').replace(/\n/g, ' ');
+}
+
+function showTyping() {
+    const el = document.createElement('div');
+    el.className = 'typing-indicator';
+    el.id = 'typing';
+    el.innerHTML = '<div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div>';
+    getChat().appendChild(el);
+    scrollChat();
+}
+
+function removeTyping() {
+    const t = document.getElementById('typing');
+    if (t) t.remove();
+}
+
+function getChat() { return document.getElementById('chat-messages'); }
+function scrollChat() {
+    const c = getChat();
+    c.scrollTop = c.scrollHeight;
+}
+
+// ================================================================
+// FEEDBACK
+// ================================================================
+function sendFeedback(msgId, userMsg, helpful) {
+    const yesBtn = document.getElementById(`fb-yes-${msgId}`);
+    const noBtn  = document.getElementById(`fb-no-${msgId}`);
+    if (yesBtn) { yesBtn.className = 'feedback-btn' + (helpful ? ' active-good' : ''); yesBtn.disabled = true; }
+    if (noBtn)  { noBtn.className  = 'feedback-btn' + (!helpful ? ' active-bad'  : ''); noBtn.disabled = true; }
+
+    const data = loadStorage(CONFIG.keys.feedback, []);
+    data.push({ userMsg, helpful, ts: Date.now() });
+    saveStorage(CONFIG.keys.feedback, data);
+
+    // Incrementar stats
+    const stats = loadStorage(CONFIG.keys.stats, { total: 0, helpful: 0, notHelpful: 0, categories: {} });
+    if (helpful) stats.helpful++; else stats.notHelpful++;
+    saveStorage(CONFIG.keys.stats, stats);
+}
+
+// ================================================================
+// REGISTRO DE PERGUNTAS SEM RESPOSTA
+// ================================================================
+function registerUnrecognized(message) {
+    const data = loadStorage(CONFIG.keys.unrecognized, []);
+    const lower = message.toLowerCase().trim();
+    const existing = data.find(d => d.msg.toLowerCase() === lower);
+    if (existing) {
+        existing.count++;
+        existing.lastSeen = Date.now();
+    } else {
+        data.push({ msg: message, count: 1, firstSeen: Date.now(), lastSeen: Date.now() });
+    }
+    saveStorage(CONFIG.keys.unrecognized, data);
+    updateUnrecBadge();
+}
+
+function updateUnrecBadge() {
+    const data = loadStorage(CONFIG.keys.unrecognized, []);
+    document.getElementById('unrec-badge').textContent = data.length;
+}
+
+// ================================================================
+// STATS TRACKING
+// ================================================================
+function trackStats(message) {
+    const stats = loadStorage(CONFIG.keys.stats, { total: 0, helpful: 0, notHelpful: 0, categories: {} });
+    stats.total++;
+    const match = findBestMatch(message);
+    if (match) {
+        const id = match.id || 'custom';
+        stats.categories[id] = (stats.categories[id] || 0) + 1;
+    }
+    saveStorage(CONFIG.keys.stats, stats);
+}
+
+// ================================================================
+// STORAGE — MEMÓRIA DE SESSÃO (compatível com Google Sites / iframe)
+// localStorage é bloqueado em iframes do Google Sites; usamos objeto
+// em memória que persiste enquanto a aba estiver aberta.
+// ================================================================
+const _MEM = {};
+
+function loadStorage(key, fallback) {
+    if (_MEM[key] === undefined) return fallback;
+    try { return JSON.parse(JSON.stringify(_MEM[key])); } catch { return fallback; }
+}
+
+function saveStorage(key, data) {
+    try { _MEM[key] = JSON.parse(JSON.stringify(data)); } catch {}
+}
+
+function loadCustomResponses() {
+    return loadStorage(CONFIG.keys.custom, []);
+}
+
+// ================================================================
+// PAINEL ADMIN
+// ================================================================
+let adminUnlocked = false;
+let adminTriggerCount = 0;
+
+function adminTriggerClick() {
+    adminTriggerCount++;
+    if (adminTriggerCount >= 3) {
+        adminTriggerCount = 0;
+        openAdmin();
+    }
+}
+
+function openAdmin() {
+    document.getElementById('admin-overlay').classList.add('open');
+    if (!adminUnlocked) {
+        document.getElementById('admin-login').style.display = 'flex';
+        document.getElementById('admin-content').style.display = 'none';
+        setTimeout(() => document.getElementById('admin-pass').focus(), 100);
+    } else {
+        loadAdminData();
+    }
+}
+
+function closeAdmin() {
+    document.getElementById('admin-overlay').classList.remove('open');
+    document.getElementById('admin-pass').value = '';
+    document.getElementById('login-error').style.display = 'none';
+}
+
+function checkLogin() {
+    const pass = document.getElementById('admin-pass').value;
+    if (pass === CONFIG.adminPassword) {
+        adminUnlocked = true;
+        document.getElementById('admin-login').style.display = 'none';
+        document.getElementById('admin-content').style.display = 'flex';
+        loadAdminData();
+    } else {
+        document.getElementById('login-error').style.display = 'block';
+        document.getElementById('admin-pass').value = '';
+    }
+}
+
+function switchTab(name) {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.admin-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById(`tab-${name}`).classList.add('active');
+    event.target.classList.add('active');
+    if (name === 'unrecognized') renderUnrecognized();
+    if (name === 'custom')       renderCustomResponses();
+    if (name === 'feedback')     renderFeedback();
+    if (name === 'stats')        renderStats();
+}
+
+function loadAdminData() {
+    renderStats();
+    updateUnrecBadge();
+}
+
+// Stats tab
+function renderStats() {
+    const stats = loadStorage(CONFIG.keys.stats, { total: 0, helpful: 0, notHelpful: 0, categories: {} });
+    const feedback = loadStorage(CONFIG.keys.feedback, []);
+    const unrec = loadStorage(CONFIG.keys.unrecognized, []);
+    const score = stats.helpful + stats.notHelpful > 0
+        ? Math.round(stats.helpful / (stats.helpful + stats.notHelpful) * 100) : 0;
+
+    document.getElementById('stats-grid').innerHTML = `
+        <div class="stat-card"><div class="num">${stats.total}</div><div class="lbl">Mensagens totais</div></div>
+        <div class="stat-card"><div class="num">${score}%</div><div class="lbl">Satisfação (feedback)</div></div>
+        <div class="stat-card"><div class="num">${unrec.length}</div><div class="lbl">Perguntas sem resposta</div></div>
+        <div class="stat-card"><div class="num">${loadCustomResponses().length}</div><div class="lbl">Respostas customizadas</div></div>
+    `;
+
+    const cats = stats.categories;
+    const sorted = Object.entries(cats).sort((a,b) => b[1]-a[1]).slice(0, 8);
+    const max = sorted[0]?.[1] || 1;
+    document.getElementById('category-stats').innerHTML = sorted.map(([id, count]) => `
+        <div style="margin-bottom:10px">
+            <div style="display:flex;justify-content:space-between;font-size:0.83rem;color:#ccc;margin-bottom:3px">
+                <span>${CATEGORY_MAP[id] || id}</span><span>${count}</span>
+            </div>
+            <div class="progress-bar-wrap">
+                <div class="progress-bar" style="width:${Math.round(count/max*100)}%"></div>
+            </div>
+        </div>
+    `).join('') || '<p style="color:#666;font-size:0.85rem">Nenhuma categoria acessada ainda.</p>';
+}
+
+// Unrecognized tab
+function renderUnrecognized() {
+    const data = loadStorage(CONFIG.keys.unrecognized, [])
+        .sort((a,b) => b.count - a.count);
+    const tbody = document.getElementById('unrec-tbody');
+    if (data.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" style="color:#666;text-align:center">Nenhuma pergunta sem resposta ainda! 🎉</td></tr>';
+        return;
+    }
+    tbody.innerHTML = data.map((d, i) => `
+        <tr>
+            <td style="color:#eee">${d.msg}</td>
+            <td style="text-align:center;color:#4fc3f7">${d.count}</td>
+            <td style="color:#888;font-size:0.78rem">${new Date(d.lastSeen).toLocaleDateString('pt-BR')}</td>
+            <td>
+                <button class="add-response-btn" onclick="showAddForm('${escapeAttr(d.msg)}', ${i})">+ Resposta</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+let currentFormMsg = '';
+
+function showAddForm(msg, idx) {
+    currentFormMsg = msg;
+    document.getElementById('form-question-preview').textContent = msg;
+    document.getElementById('form-keywords').value = extractKeywordsFromMessage(msg);
+    document.getElementById('form-response').value = '';
+    document.getElementById('form-category-name').value = '';
+    document.getElementById('add-response-form').style.display = 'block';
+    document.getElementById('add-response-form').scrollIntoView({ behavior: 'smooth' });
+}
+
+function extractKeywordsFromMessage(msg) {
+    // Remove stopwords e retorna palavras significativas
+    const stopwords = ['como','que','para','uma','com','não','por','mais','sua','seus','seu','ela','ele','isso','esta','este','está','ter','ser','mas','quando','onde','qual','quais','quem','de','do','da','dos','das','o','a','os','as','e','em','no','na','nos','nas','ao','às'];
+    return msg.toLowerCase()
+        .replace(/[?!.,;:]/g, '')
+        .split(/\s+/)
+        .filter(w => w.length > 3 && !stopwords.includes(w))
+        .slice(0, 6)
+        .join(', ');
+}
+
+function saveCustomResponse() {
+    const keywords = document.getElementById('form-keywords').value.split(',').map(k => k.trim().toLowerCase()).filter(Boolean);
+    const response = document.getElementById('form-response').value.trim();
+    const catName  = document.getElementById('form-category-name').value.trim();
+
+    if (!keywords.length || !response) {
+        alert('Preencha pelo menos as palavras-chave e a resposta.');
+        return;
+    }
+
+    const customs = loadCustomResponses();
+    customs.push({ id: 'custom_' + Date.now(), category: catName, keywords, response });
+    saveStorage(CONFIG.keys.custom, customs);
+
+    // Remove a pergunta da lista de não reconhecidas
+    if (currentFormMsg) {
+        const unrec = loadStorage(CONFIG.keys.unrecognized, [])
+            .filter(d => d.msg !== currentFormMsg);
+        saveStorage(CONFIG.keys.unrecognized, unrec);
+        updateUnrecBadge();
+    }
+
+    document.getElementById('add-response-form').style.display = 'none';
+    renderUnrecognized();
+    alert('✅ Resposta salva e publicada! O bot já pode responder a perguntas similares.');
+}
+
+function cancelForm() {
+    document.getElementById('add-response-form').style.display = 'none';
+}
+
+// Custom responses tab
+function renderCustomResponses() {
+    const customs = loadCustomResponses();
+    const tbody = document.getElementById('custom-tbody');
+    if (customs.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="3" style="color:#666;text-align:center">Nenhuma resposta customizada ainda.</td></tr>';
+        return;
+    }
+    tbody.innerHTML = customs.map((c, i) => `
+        <tr>
+            <td style="color:#eee">${c.category || '—'}</td>
+            <td style="color:#aaa;font-size:0.82rem">${c.keywords.join(', ')}</td>
+            <td>
+                <button class="delete-btn" onclick="deleteCustom(${i})">🗑</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function deleteCustom(idx) {
+    if (!confirm('Remover esta resposta customizada?')) return;
+    const customs = loadCustomResponses();
+    customs.splice(idx, 1);
+    saveStorage(CONFIG.keys.custom, customs);
+    renderCustomResponses();
+}
+
+function showBlankForm() {
+    document.getElementById('custom-form-blank').style.display = 'block';
+}
+
+function saveBlankResponse() {
+    const keywords = document.getElementById('blank-keywords').value.split(',').map(k => k.trim().toLowerCase()).filter(Boolean);
+    const response = document.getElementById('blank-response').value.trim();
+    const catName  = document.getElementById('blank-category-name').value.trim();
+
+    if (!keywords.length || !response) {
+        alert('Preencha pelo menos as palavras-chave e a resposta.');
+        return;
+    }
+
+    const customs = loadCustomResponses();
+    customs.push({ id: 'custom_' + Date.now(), category: catName, keywords, response });
+    saveStorage(CONFIG.keys.custom, customs);
+
+    document.getElementById('custom-form-blank').style.display = 'none';
+    document.getElementById('blank-keywords').value = '';
+    document.getElementById('blank-response').value = '';
+    document.getElementById('blank-category-name').value = '';
+    renderCustomResponses();
+    alert('✅ Resposta salva e publicada!');
+}
+
+// Feedback tab
+function renderFeedback() {
+    const data = loadStorage(CONFIG.keys.feedback, []).reverse().slice(0, 30);
+    const el = document.getElementById('feedback-content');
+    if (data.length === 0) {
+        el.innerHTML = '<p style="color:#666">Nenhum feedback recebido ainda.</p>';
+        return;
+    }
+    el.innerHTML = `
+        <table class="admin-table">
+            <thead><tr><th>Mensagem do usuário</th><th style="width:80px">Avaliação</th><th style="width:110px">Data</th></tr></thead>
+            <tbody>
+                ${data.map(d => `
+                    <tr>
+                        <td style="color:#eee">${d.userMsg}</td>
+                        <td style="text-align:center">${d.helpful ? '👍' : '👎'}</td>
+                        <td style="color:#888;font-size:0.78rem">${new Date(d.ts).toLocaleDateString('pt-BR')}</td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    `;
+}
+
+// Export
+function exportData() {
+    const payload = {
+        stats:        loadStorage(CONFIG.keys.stats, {}),
+        unrecognized: loadStorage(CONFIG.keys.unrecognized, []),
+        custom:       loadCustomResponses(),
+        feedback:     loadStorage(CONFIG.keys.feedback, []),
+        exportedAt:   new Date().toISOString()
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `mac_ia_dados_${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+}
+
+// Fechar ao clicar fora
+document.getElementById('admin-overlay').addEventListener('click', function(e) {
+    if (e.target === this) closeAdmin();
+});
+
+// ================================================================
+// INICIALIZAÇÃO
+// ================================================================
+renderCategories();
+renderSuggestions();
+updateUnrecBadge();
+</script>
+</body>
+</html>
